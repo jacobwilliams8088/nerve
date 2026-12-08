@@ -1,0 +1,65 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // Private save per account (guests included).
+    match /users/{uid}/data/{docId} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Public leaderboard entries; only the owner can write their row.
+    match /board/{uid} {
+      allow read: if signedIn();
+      allow write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Public player profile keyed by friend code. Code lookups and presence.
+    match /players/{code} {
+      allow read: if signedIn();
+      allow write: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.fc == code;
+    }
+
+    // Friend requests. Doc id is "<fromUid>_<toUid>". Either party can see,
+    // accept (update status) or delete the record.
+    match /freq/{reqId} {
+      function party() {
+        return signedIn() && (resource.data.from == request.auth.uid
+          || resource.data.to == request.auth.uid);
+      }
+      allow read: if party();
+      allow create: if signedIn()
+        && request.resource.data.from == request.auth.uid
+        && request.resource.data.to != request.auth.uid
+        && request.resource.data.st == 'pending'
+        && reqId == request.resource.data.from + '_' + request.resource.data.to;
+      allow update: if party()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['st', 'ts'])
+        && request.resource.data.st == 'accepted';
+      allow delete: if party();
+    }
+
+    // Friend challenges. The host creates an open duel; a different signed-in
+    // player may close it once with their score. The host can delete stale ones.
+    match /duels/{code} {
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && request.resource.data.aid == request.auth.uid
+        && request.resource.data.st == 'open';
+
+      allow update: if signedIn()
+        && resource.data.st == 'open'
+        && resource.data.aid != request.auth.uid
+        && request.resource.data.st == 'done'
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['st', 'b', 'bt', 'w']);
+
+      allow delete: if signedIn() && resource.data.aid == request.auth.uid;
+    }
+  }
+}

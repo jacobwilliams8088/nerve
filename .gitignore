@@ -1,0 +1,16 @@
+# Local test copies and logs
+test-local.html
+nerve_check.js
+*.log
+firebase-debug.log
+ui-debug.log
+
+# Firebase CLI cache
+.firebase/
+
+# OS junk
+.DS_Store
+Thumbs.db
+
+# Node (not used by the game, but just in case)
+node_modules/
